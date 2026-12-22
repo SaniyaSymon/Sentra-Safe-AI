@@ -29,6 +29,8 @@ export default function LoginPage() {
   const [campusRole, setCampusRole] = useState('coordinator');
   const [colleges, setColleges] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [collegeStatus, setCollegeStatus] = useState('loading');
+  const [retry, setRetry] = useState(0);
 
   const districts = useMemo(() => STATES_DISTRICTS[state] || [], [state]);
 
@@ -38,9 +40,29 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (role === 'campus' && state && district) {
-      api.listColleges({ state, district }).then(setColleges).catch(() => setColleges([]));
+      let stale = false;
+      const load = async () => {
+        setLinkedCollegeId('');
+        setColleges([]);
+        setCollegeStatus('loading');
+        try {
+          let list = await api.listColleges({ state, district });
+          if (!Array.isArray(list)) throw new Error('Invalid college list');
+          let status = 'ok';
+          if (list.length === 0) {
+            list = await api.listColleges({ state });
+            if (!Array.isArray(list)) throw new Error('Invalid college list');
+            status = list.length ? 'statewide' : 'empty';
+          }
+          if (!stale) { setColleges(list); setCollegeStatus(status); }
+        } catch {
+          if (!stale) setCollegeStatus('error');
+        }
+      };
+      load();
+      return () => { stale = true; };
     }
-  }, [role, state, district]);
+  }, [role, state, district, retry]);
 
   const canSubmit = fullName.trim() && phone.trim() && state && district && (role !== 'campus' || linkedCollegeId);
 
@@ -51,7 +73,9 @@ export default function LoginPage() {
       id: crypto.randomUUID(),
       role, full_name: fullName.trim(), phone: phone.trim(),
       email: email.trim() || (role === 'campus' ? 'symonsaniya@gmail.com' : ''),
-      state, district, preferred_language: language,
+      state,
+      district: (role === 'campus' && colleges.find(c => c.id === linkedCollegeId)?.district) || district,
+      preferred_language: language,
       family_size: role === 'citizen' ? Number(familySize) : 1,
       linked_campus_id: role === 'campus' ? linkedCollegeId : null,
       campus_role: role === 'campus' ? campusRole : null,
@@ -161,9 +185,18 @@ export default function LoginPage() {
                 <Select value={linkedCollegeId} onValueChange={setLinkedCollegeId}>
                   <SelectTrigger data-testid="select-campus" className="bg-white"><SelectValue placeholder="Select campus" /></SelectTrigger>
                   <SelectContent className="bg-white max-h-72">
-                    {colleges.map(c => <SelectItem key={c.id} value={c.id}>{c.college_name}</SelectItem>)}
+                    {colleges.map(c => <SelectItem key={c.id} value={c.id}>{c.college_name}{collegeStatus === 'statewide' ? ` (${c.district})` : ''}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {collegeStatus === 'loading' && <p className="text-xs text-slate-500 mt-1" role="status">Loading colleges…</p>}
+                {collegeStatus === 'statewide' && <p className="text-xs text-amber-800 mt-1">No college is listed for {district}. Showing all colleges in {state}.</p>}
+                {collegeStatus === 'empty' && <p className="text-xs text-amber-800 mt-1">No colleges are listed for {state} yet.</p>}
+                {collegeStatus === 'error' && (
+                  <p className="text-xs text-red-700 mt-1" role="alert">
+                    Could not load colleges from the server.{' '}
+                    <button type="button" className="underline font-semibold" onClick={() => setRetry(n => n + 1)} data-testid="retry-colleges">Retry</button>
+                  </p>
+                )}
               </div>
             )}
             {role === 'campus' && (
