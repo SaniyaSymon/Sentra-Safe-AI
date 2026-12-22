@@ -16,6 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { toast } from 'sonner';
 import { GraduationCap, Users, Phone, MessageSquare, PhoneCall, Siren, ShieldAlert, UserCircle2 } from 'lucide-react';
 import CampusContactManager from './CampusContactManager';
+import CampusResources from './CampusResources';
 
 const ROLE_META = {
   professor: { label: 'Professor', color: 'text-slate-700' },
@@ -185,6 +186,8 @@ export default function CampusDesk() {
           <Card className="p-0 overflow-hidden border-slate-200">
             <LiveMap center={center} shelters={shelters} hospitals={hospitals} colleges={college ? [college] : []} hazards={hazards} incidents={sosList} height="360px" />
           </Card>
+
+          <CampusResources collegeId={profile.linked_campus_id} college={college} state={profile.state} district={profile.district} />
 
           <Card className="p-5 border-slate-200 bg-white">
             <h3 className="font-display font-bold text-lg mb-3">Delivery Log</h3>
